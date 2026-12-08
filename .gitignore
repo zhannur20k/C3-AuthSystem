@@ -32,3 +32,4 @@ bin/
 .idea/
 out/
 *.iml
+data/
