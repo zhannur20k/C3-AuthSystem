@@ -1,7 +1,16 @@
+import repository.FileUserRepository;
+import security.Sha256Hasher;
+import service.AuthService;
+import ui.ConsoleInput;
 import ui.MainMenu;
+
+import java.nio.file.Path;
 
 public class Main {
     public static void main(String[] args) {
-        new MainMenu().run();
+        FileUserRepository repository = new FileUserRepository(Path.of("data", "users.csv"));
+        AuthService auth = new AuthService(repository, new Sha256Hasher());
+        auth.ensureDefaultAdmin();
+        new MainMenu(auth, new ConsoleInput()).run();
     }
 }
