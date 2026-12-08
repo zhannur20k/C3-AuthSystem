@@ -3,14 +3,15 @@ package model;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.Set;
+
 public abstract class User implements Comparable<User> {
 
-    private final String username;      // final: логин после создания не меняется
-    private String passwordHash;        // пароль в открытом виде мы не храним, только хеш
-    private String salt;                // соль, нужна для проверки хеша
-    private int failedAttempts;         // сколько раз подряд ввели неверный пароль
-    private boolean locked;             // заблокирован ли аккаунт
-    private LocalDateTime lastLogin;    // когда входил в последний раз
+    private final String username;
+    private String passwordHash;
+    private String salt;
+    private int failedAttempts;
+    private boolean locked;
+    private LocalDateTime lastLogin;
 
     protected User(String username, String passwordHash, String salt) {
         if (username == null || !username.matches("[A-Za-z0-9_]{3,20}")) {
@@ -22,6 +23,7 @@ public abstract class User implements Comparable<User> {
     }
 
     public abstract String getRoleName();
+
     public abstract Set<Permission> getPermissions();
 
     public int getMaxFailedAttempts() {
