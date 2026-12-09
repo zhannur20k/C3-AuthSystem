@@ -1,0 +1,270 @@
+@startuml C3-AuthSystem-UML
+title C3-AuthSystem: диаграмма классов
+skinparam classAttributeIconSize 0
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam linetype ortho
+hide empty members
+
+package model {
+  abstract class User {
+    - username : String {final}
+    - passwordHash : String
+    - salt : String
+    - failedAttempts : int
+    - locked : boolean
+    - lastLogin : LocalDateTime
+    # User(username : String, passwordHash : String, salt : String)
+    + {abstract} getRoleName() : String
+    + {abstract} getPermissions() : Set<Permission>
+    + getMaxFailedAttempts() : int
+    + hasPermission(permission : Permission) : boolean
+    + registerFailedAttempt() : void
+    + registerSuccessfulLogin() : void
+    + unlock() : void
+    + changePassword(newHash : String, newSalt : String) : void
+    + restoreState(failedAttempts : int, locked : boolean, lastLogin : LocalDateTime) : void
+    + getUsername() : String
+    + getPasswordHash() : String
+    + getSalt() : String
+    + getFailedAttempts() : int
+    + isLocked() : boolean
+    + getLastLogin() : LocalDateTime
+    + compareTo(other : User) : int
+    + equals(o : Object) : boolean
+    + hashCode() : int
+    + toString() : String
+  }
+  class Guest {
+    + Guest(username : String, passwordHash : String, salt : String)
+    + getRoleName() : String
+    + getPermissions() : Set<Permission>
+  }
+  class RegisteredUser {
+    + RegisteredUser(username : String, passwordHash : String, salt : String)
+    + getRoleName() : String
+    + getPermissions() : Set<Permission>
+  }
+  class Moderator {
+    + Moderator(username : String, passwordHash : String, salt : String)
+    + getRoleName() : String
+    + getPermissions() : Set<Permission>
+  }
+  class Admin {
+    + Admin(username : String, passwordHash : String, salt : String)
+    + getRoleName() : String
+    + getPermissions() : Set<Permission>
+    + getMaxFailedAttempts() : int
+  }
+  enum Permission <<enumeration>> {
+    VIEW_PUBLIC_INFO
+    EDIT_OWN_PROFILE
+    UNLOCK_USERS
+    VIEW_REPORTS
+    MANAGE_ROLES
+    DELETE_USERS
+    - description : String {final}
+    + getDescription() : String
+  }
+  class LoginAttempt <<record>> {
+    - username : String {final}
+    - time : LocalDateTime {final}
+    - success : boolean {final}
+    + LoginAttempt(username : String, time : LocalDateTime, success : boolean)
+    + username() : String
+    + time() : LocalDateTime
+    + success() : boolean
+  }
+  class UserFactory <<final>> {
+    - UserFactory()
+    + {static} create(role : String, username : String, passwordHash : String, salt : String) : User
+    + {static} roleOf(user : User) : String
+  }
+  class UserComparators <<final>> {
+    + {static} BY_FAILED_ATTEMPTS : Comparator<User>
+    + {static} BY_LAST_LOGIN : Comparator<User>
+    - UserComparators()
+  }
+  interface "Comparable<User>" as Comparable <<interface>>
+}
+
+package exception {
+  class AuthenticationException {
+    + AuthenticationException(message : String)
+  }
+  class AccountLockedException {
+    + AccountLockedException(username : String)
+  }
+  class AccessDeniedException {
+    + AccessDeniedException(message : String)
+  }
+  class UserAlreadyExistsException {
+    + UserAlreadyExistsException(username : String)
+  }
+}
+
+class "java.lang.Exception" as Exception
+
+package security {
+  interface PasswordHasher <<interface>> {
+    + generateSalt() : String
+    + hash(password : String, salt : String) : String
+    + verify(password : String, salt : String, expectedHash : String) : boolean
+  }
+  class Sha256Hasher {
+    - random : SecureRandom {final}
+    + generateSalt() : String
+    + hash(password : String, salt : String) : String
+  }
+}
+
+package repository {
+  interface "Repository<T>" as Repository <<interface>> {
+    + save(item : T) : void
+    + findById(id : String) : Optional<T>
+    + findAll() : List<T>
+    + delete(id : String) : boolean
+    + exists(id : String) : boolean
+  }
+  class FileUserRepository {
+    - {static} SEPARATOR : String
+    - {static} FIELD_COUNT : int
+    - file : Path {final}
+    - users : Map<String, User> {final}
+    + FileUserRepository(file : Path)
+    + save(user : User) : void
+    + findById(username : String) : Optional<User>
+    + findAll() : List<User>
+    + delete(username : String) : boolean
+    + exists(username : String) : boolean
+    - load() : void
+    - persist() : void
+    - parse(line : String) : User
+    - format(user : User) : String
+  }
+  class AuditLog {
+    - {static} SEPARATOR : String
+    - file : Path {final}
+    - attempts : List<LoginAttempt> {final}
+    + AuditLog(file : Path)
+    + record(attempt : LoginAttempt) : void
+    + findAll() : List<LoginAttempt>
+    - load() : void
+    - append(attempt : LoginAttempt) : void
+    - parse(line : String) : LoginAttempt
+  }
+}
+
+package service {
+  class AuthService {
+    - {static} MIN_PASSWORD_LENGTH : int
+    - users : Repository<User> {final}
+    - hasher : PasswordHasher {final}
+    - auditLog : AuditLog {final}
+    + AuthService(users : Repository<User>, hasher : PasswordHasher, auditLog : AuditLog)
+    + ensureDefaultAdmin() : void
+    + register(username : String, password : String) : User
+    + login(username : String, password : String) : User
+    + requirePermission(actor : User, permission : Permission) : void
+    + unlockUser(actor : User, username : String) : void
+    + changeRole(actor : User, username : String, newRole : String) : void
+    + deleteUser(actor : User, username : String) : void
+    + getAttempts() : List<LoginAttempt>
+    - findExisting(username : String) : User
+    - recordAttempt(username : String, success : boolean) : void
+  }
+  class ReportService {
+    - users : Repository<User> {final}
+    - auditLog : AuditLog {final}
+    + ReportService(users : Repository<User>, auditLog : AuditLog)
+    + countByRole() : Map<String, Long>
+    + lockedUsers() : List<String>
+    + usersByFailedAttempts() : List<User>
+    + recentLogins(limit : int) : List<User>
+    + topFailedLogins(limit : int) : List<Map.Entry<String, Long>>
+    + usersWithPermission(permission : Permission) : List<String>
+  }
+}
+
+package ui {
+  class ConsoleInput {
+    - scanner : Scanner {final}
+    + readLine(prompt : String) : String
+    + readInt(prompt : String, min : int, max : int) : int
+  }
+  class MainMenu {
+    - auth : AuthService {final}
+    - reports : ReportService {final}
+    - input : ConsoleInput {final}
+    + MainMenu(auth : AuthService, reports : ReportService, input : ConsoleInput)
+    + run() : void
+    - register() : void
+    - login() : void
+  }
+  class UserMenu {
+    - auth : AuthService {final}
+    - reports : ReportService {final}
+    - input : ConsoleInput {final}
+    - user : User {final}
+    + UserMenu(auth : AuthService, reports : ReportService, input : ConsoleInput, user : User)
+    + run() : void
+    - showProfile() : void
+    - unlockUser() : void
+    - changeRole() : void
+    - deleteUser() : void
+    - showReports() : void
+  }
+}
+
+class Main {
+  + {static} main(args : String[]) : void
+}
+
+' Наследование
+User <|-- Guest
+User <|-- RegisteredUser
+RegisteredUser <|-- Moderator
+Moderator <|-- Admin
+Comparable <|.. User
+
+Exception <|-- AuthenticationException
+AuthenticationException <|-- AccountLockedException
+Exception <|-- AccessDeniedException
+Exception <|-- UserAlreadyExistsException
+
+' Реализация интерфейсов
+PasswordHasher <|.. Sha256Hasher
+Repository <|.. FileUserRepository : <<bind>> T = User
+
+' Композиция и агрегация (с кратностями)
+FileUserRepository "1" *-- "0..*" User : users
+AuditLog "1" *-- "0..*" LoginAttempt : attempts
+AuthService "1" o-- "1" Repository : users
+AuthService "1" o-- "1" PasswordHasher : hasher
+AuthService "1" o-- "1" AuditLog : auditLog
+ReportService "1" o-- "1" Repository : users
+ReportService "1" o-- "1" AuditLog : auditLog
+MainMenu "1" o-- "1" AuthService
+MainMenu "1" o-- "1" ReportService
+MainMenu "1" o-- "1" ConsoleInput
+UserMenu "1" o-- "1" AuthService
+UserMenu "1" o-- "1" ReportService
+UserMenu "1" o-- "1" ConsoleInput
+UserMenu "1" --> "1" User : user
+
+' Ассоциация
+User "1" --> "1..*" Permission : getPermissions()
+
+' Зависимости (использование)
+UserFactory ..> User : creates
+FileUserRepository ..> UserFactory : uses
+AuthService ..> UserFactory : uses
+ReportService ..> UserComparators : uses
+AuthService ..> AuthenticationException : throws
+AuthService ..> AccessDeniedException : throws
+AuthService ..> UserAlreadyExistsException : throws
+MainMenu ..> UserMenu : creates
+Main ..> MainMenu : creates
+
+@enduml
