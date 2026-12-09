@@ -4,14 +4,17 @@ import exception.AuthenticationException;
 import exception.UserAlreadyExistsException;
 import model.User;
 import service.AuthService;
+import service.ReportService;
 
 public class MainMenu {
 
     private final AuthService auth;
+    private final ReportService reports;
     private final ConsoleInput input;
 
-    public MainMenu(AuthService auth, ConsoleInput input) {
+    public MainMenu(AuthService auth, ReportService reports, ConsoleInput input) {
         this.auth = auth;
+        this.reports = reports;
         this.input = input;
     }
 
@@ -50,7 +53,7 @@ public class MainMenu {
         try {
             User user = auth.login(username, password);
             System.out.println("Добро пожаловать, " + user);
-            new UserMenu(auth, input, user).run();
+            new UserMenu(auth, reports, input, user).run();
         } catch (AuthenticationException e) {
             System.out.println("Ошибка входа: " + e.getMessage());
         }

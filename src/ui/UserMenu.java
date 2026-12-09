@@ -4,15 +4,20 @@ import exception.AccessDeniedException;
 import model.Permission;
 import model.User;
 import service.AuthService;
+import service.ReportService;
+
+import java.util.Map;
 
 public class UserMenu {
 
     private final AuthService auth;
+    private final ReportService reports;
     private final ConsoleInput input;
     private final User user;
 
-    public UserMenu(AuthService auth, ConsoleInput input, User user) {
+    public UserMenu(AuthService auth, ReportService reports, ConsoleInput input, User user) {
         this.auth = auth;
+        this.reports = reports;
         this.input = input;
         this.user = user;
     }
@@ -60,8 +65,11 @@ public class UserMenu {
         System.out.println("Логин: " + user.getUsername());
         System.out.println("Роль: " + user.getRoleName());
         System.out.println("Права:");
-        user.getPermissions().stream().map(Permission::getDescription).forEach(description -> System.out.println("  - " + description));
+        user.getPermissions().stream()
+                .map(Permission::getDescription)
+                .forEach(description -> System.out.println("  - " + description));
     }
+
 
     private void unlockUser() throws AccessDeniedException {
         String username = input.readLine("Кого разблокировать (логин): ");
@@ -83,9 +91,31 @@ public class UserMenu {
         System.out.println("Пользователь " + username + " удалён");
     }
 
-
     private void showReports() throws AccessDeniedException {
         auth.requirePermission(user, Permission.VIEW_REPORTS);
-        System.out.println("Отчёты появятся, когда будет готов ReportService");
+
+        System.out.println();
+        System.out.println("--- Пользователи по ролям ---");
+        for (Map.Entry<String, Long> entry : reports.countByRole().entrySet()) {
+            System.out.println(entry.getKey() + ": " + entry.getValue());
+        }
+
+        System.out.println("--- Заблокированные ---");
+        System.out.println(reports.lockedUsers().isEmpty() ? "нет" : String.join(", ", reports.lockedUsers()));
+
+        System.out.println("--- Больше всего ошибок подряд сейчас ---");
+        reports.usersByFailedAttempts()
+                .forEach(u -> System.out.println(u.getUsername() + ": " + u.getFailedAttempts()));
+
+        System.out.println("--- Последние входы ---");
+        reports.recentLogins(5)
+                .forEach(u -> System.out.println(u.getUsername() + ": " + u.getLastLogin()));
+
+        System.out.println("--- Неудачные входы за всё время (возможный подбор пароля) ---");
+        reports.topFailedLogins(5)
+                .forEach(e -> System.out.println(e.getKey() + ": " + e.getValue()));
+
+        System.out.println("--- Кто может разблокировать ---");
+        System.out.println(String.join(", ", reports.usersWithPermission(Permission.UNLOCK_USERS)));
     }
 }
