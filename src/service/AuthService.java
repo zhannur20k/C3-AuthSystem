@@ -10,11 +10,11 @@ import model.Permission;
 import model.RegisteredUser;
 import model.User;
 import model.UserFactory;
+import repository.AuditLog;
 import repository.Repository;
 import security.PasswordHasher;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 public class AuthService {
@@ -23,11 +23,12 @@ public class AuthService {
 
     private final Repository<User> users;
     private final PasswordHasher hasher;
-    private final List<LoginAttempt> attempts = new ArrayList<>();
+    private final AuditLog auditLog;
 
-    public AuthService(Repository<User> users, PasswordHasher hasher) {
+    public AuthService(Repository<User> users, PasswordHasher hasher, AuditLog auditLog) {
         this.users = users;
         this.hasher = hasher;
+        this.auditLog = auditLog;
     }
 
     public void ensureDefaultAdmin() {
@@ -106,7 +107,7 @@ public class AuthService {
     }
 
     public List<LoginAttempt> getAttempts() {
-        return List.copyOf(attempts);
+        return auditLog.findAll();
     }
 
     private User findExisting(String username) {
@@ -115,6 +116,6 @@ public class AuthService {
     }
 
     private void recordAttempt(String username, boolean success) {
-        attempts.add(new LoginAttempt(username, LocalDateTime.now(), success));
+        auditLog.record(new LoginAttempt(username, LocalDateTime.now(), success));
     }
 }
